@@ -1,0 +1,210 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Project-Id-Version: luci-proto-qwdtt\n"
+"Language: ru\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+
+msgid "qWDTT"
+msgstr "qWDTT"
+
+msgid "not a VK call link or a hash"
+msgstr "не ссылка на звонок VK и не хеш"
+
+msgid "expected %d characters, got %d"
+msgstr "ожидается символов: %d, получено: %d"
+
+msgid "unexpected character \"%s\""
+msgstr "недопустимый символ \"%s\""
+
+msgid "This interface name is longer than 15 characters, so the tunnel cannot come up: the name is also the TUN device, and the kernel takes 15."
+msgstr "Имя этого интерфейса длиннее 15 символов, поэтому туннель не поднимется: имя - это еще и имя TUN-устройства, а ядро принимает 15 символов."
+
+msgid "Mode"
+msgstr "Режим"
+
+msgid "Peer host"
+msgstr "Адрес сервера"
+
+msgid "Server hostname or IPv4 address."
+msgstr "Имя хоста или IPv4-адрес сервера."
+
+msgid "Peer port"
+msgstr "Порт сервера"
+
+msgid "Default: %s."
+msgstr "По умолчанию: %s."
+
+msgid "off"
+msgstr "выкл"
+
+msgid "on"
+msgstr "вкл"
+
+msgid "Server UDP port. Default: %s for rawtun, %s for wireguard."
+msgstr "UDP-порт сервера. По умолчанию: %s для rawtun, %s для wireguard."
+
+msgid "Local endpoint port"
+msgstr "Порт локальной точки подключения"
+
+msgid "UDP port on 127.0.0.1 that the WireGuard peer points at. One per tunnel."
+msgstr "UDP-порт на 127.0.0.1 для узла WireGuard. У каждого туннеля свой."
+
+msgid "Password"
+msgstr "Пароль"
+
+msgid "Connection password, as set on the server."
+msgstr "Пароль подключения, заданный на сервере."
+
+msgid "Hashes"
+msgstr "Хеши"
+
+msgid "A %d-character hash or a VK call link. At least one is required."
+msgstr "Хеш из %d символов или ссылка на звонок VK. Нужен хотя бы один."
+
+msgid "Hash or VK call link"
+msgstr "Хеш или ссылка на звонок VK"
+
+msgid "Device ID"
+msgstr "Идентификатор устройства"
+
+msgid "Must be unique per tunnel. If shared, the server disconnects those tunnels in turn."
+msgstr "Должен быть уникальным для туннеля. Если он общий, сервер отключает эти туннели по очереди."
+
+msgid "Route LAN client traffic through this tunnel"
+msgstr "Маршрутизировать трафик LAN-клиентов в этот туннель"
+
+msgid "Adds a rule routing the LAN into this tunnel; narrow it on Network -> Routing."
+msgstr "Правило, направляющее LAN в туннель; сузить можно в Сеть -> Маршрутизация."
+
+msgid "This needs \"Use default gateway\" under Advanced Settings: without it the tunnel adds no default route for the rule to find, and the LAN would reach nothing."
+msgstr "Для этого нужен включенный параметр \"Использовать шлюз по умолчанию\" в дополнительных настройках: без него туннель не добавляет маршрут по умолчанию, и правилу нечего будет найти, а локальная сеть останется без доступа."
+
+msgid "Workers"
+msgstr "Воркеры"
+
+msgid "Usually a multiple of %d: %d, %d or %d per hash."
+msgstr "Обычно кратно %d: %d, %d или %d на хеш."
+
+msgid "At least one worker is needed."
+msgstr "Нужен хотя бы один воркер."
+
+msgid "A VK account is given about %d relays, so at most %d workers."
+msgstr "Аккаунту VK дается примерно %d relay, поэтому воркеров не больше %d."
+
+msgid "Workers are started in groups of %d, so this has to be a multiple of %d."
+msgstr "Воркеры запускаются группами по %d, поэтому значение должно делиться на %d."
+
+msgid "%d hash(es) sustain %d workers. Add a hash for %d more, up to %d of them."
+msgstr "Хешей %d - это %d воркеров. Добавьте еще один хеш ради еще %d, всего хешей может быть %d."
+
+msgid "DNS for VK"
+msgstr "DNS для VK"
+
+msgid "Resolver for VK: yandex, cloudflare, google, their doh- variants, custom:IP, doh:URL."
+msgstr "DNS для VK: yandex, cloudflare, google, их doh-варианты, custom:IP, doh:URL."
+
+msgid "Obfuscation"
+msgstr "Обфускация"
+
+msgid "What the tunnel is disguised as inside the VK call."
+msgstr "Подо что туннель маскируется внутри звонка VK."
+
+msgid "audio"
+msgstr "аудио"
+
+msgid "video"
+msgstr "видео"
+
+msgid "Captcha mode"
+msgstr "Режим капчи"
+
+msgid "How a VK captcha is answered. auto tries the built-in solver and falls back."
+msgstr "Как отвечать на капчу VK. auto пробует встроенный решатель, затем запасные."
+
+msgid "Anonymous path"
+msgstr "Анонимный путь"
+
+msgid "Which VK endpoint an anonymous join goes through."
+msgstr "Через какую точку входа VK проходит анонимное подключение."
+
+msgid "Disable DTLS"
+msgstr "Отключить DTLS"
+
+msgid "Direct mode without DTLS. Needs a -listen-direct server; set Peer port to its port."
+msgstr "Прямой режим без DTLS. Нужен сервер с -listen-direct и его порт в \"Порт сервера\"."
+
+msgid "TURN over TCP"
+msgstr "TURN через TCP"
+
+msgid "Reach the TURN relay over TCP. Helps where UDP is throttled, e.g. Rostelecom."
+msgstr "Подключаться к TURN по TCP. Помогает, где режут UDP, например у Ростелекома."
+
+msgid "No server address is set"
+msgstr "Не задан адрес сервера"
+
+msgid "No VK call hash is set"
+msgstr "Не задан ни один хеш звонка VK"
+
+msgid "No connection password is set"
+msgstr "Не задан пароль подключения"
+
+msgid "Interface name longer than 15 characters (the device name limit)"
+msgstr "Имя интерфейса длиннее 15 символов (предел имени устройства)"
+
+msgid "Mode must be either rawtun or wireguard"
+msgstr "Режим должен быть rawtun или wireguard"
+
+msgid "The placeholder device for this tunnel could not be created"
+msgstr "Не удалось создать устройство-заглушку для этого туннеля"
+
+msgid "No routing table (ip4table) set; the tunnel needs its own"
+msgstr "Не задана таблица маршрутизации (ip4table): туннелю нужна своя"
+
+msgid "No device ID is set"
+msgstr "Не задан идентификатор устройства"
+
+msgid "Another qWDTT tunnel already uses this local endpoint port"
+msgstr "Этот локальный порт уже занят другим туннелем qWDTT"
+
+msgid "The client config file set here cannot be read"
+msgstr "Файл настроек клиента, указанный здесь, не читается"
+
+msgid "The relay could not open its local endpoint"
+msgstr "Ретранслятор не смог открыть локальную точку подключения"
+
+msgid "Another qWDTT interface already uses this device ID"
+msgstr "Этот идентификатор устройства уже занят другим интерфейсом qWDTT"
+
+msgid "The server rejected the connection password"
+msgstr "Сервер не принял пароль подключения"
+
+msgid "The connection password has expired"
+msgstr "Срок действия пароля подключения истек"
+
+msgid "Password is bound to another device ID: use a separate one"
+msgstr "Пароль привязан к другому устройству: нужен отдельный"
+
+msgid "The server refused this tunnel: check password and device ID"
+msgstr "Сервер отказал туннелю: проверьте пароль и идентификатор"
+
+msgid "The VK call behind this hash is closed. Replace the hash."
+msgstr "Звонок VK, которому принадлежит этот хеш, закрыт. Замените хеш."
+
+msgid "The server did not answer: check the address, port and password"
+msgstr "Сервер не ответил: проверьте адрес, порт и пароль"
+
+msgid "Upload speed limit (per session)"
+msgstr "Ограничение скорости отдачи (на сессию)"
+
+msgid "Download speed limit (per session)"
+msgstr "Ограничение скорости приема (на сессию)"
+
+msgid "Kbit/s each session may send to its VK relay."
+msgstr "Сколько Кбит/с каждая сессия может отдавать своему ретранслятору VK."
+
+msgid "Kbit/s each session may receive from its VK relay."
+msgstr "Сколько Кбит/с каждая сессия может принимать от своего ретранслятора VK."
+
+msgid "none"
+msgstr "нет"
