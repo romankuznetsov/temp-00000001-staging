@@ -2,6 +2,7 @@
 'use strict';
 'require form';
 'require network';
+'require rpc';
 'require uci';
 'require ui';
 
@@ -298,6 +299,199 @@ function dropSection(name) {
 	network.registerErrorCode(e[0], e[1]);
 });
 
+/* ---- import from a server link -------------------------------------------
+   The client reads the link (-parse-link), so this panel and setup.sh apply
+   the same reading of it. A link names the server, the password and the
+   hashes; the mode is the operator's choice, and whatever the link does not
+   carry keeps its value. Nothing is saved here: the form is filled, and Save &
+   Apply does the rest. A panel in the tab rather than a dialog, for the reason
+   tests/options.js gives. */
+
+var callParseLink = rpc.declare({
+	object: 'luci.qwdtt',
+	method: 'parseLink',
+	params: [ 'link', 'mode', 'no_dtls' ]
+});
+
+function importPanel(section, section_id) {
+	function current(name) {
+		var v = section.formvalue(section_id, name);
+		return v != null ? v : uci.get('network', section_id, name);
+	}
+
+	function put(name, value) {
+		var widget = section.getUIElement(section_id, name);
+		widget.setValue(value);
+		widget.triggerValidation();
+	}
+
+	/* Read when the panel opens, so that edits made in the form first count. */
+	var curHashes = [], curMode = 'rawtun';
+
+	var link = E('textarea', {
+		'class': 'cbi-input-textarea',
+		'rows': 3,
+		'style': 'width:100%',
+		'placeholder': 'qwdtt://… wdtt://…'
+	});
+	var mode = E('select', { 'class': 'cbi-input-select' }, [
+		E('option', { 'value': 'rawtun' }, [ 'RAW' ]),
+		E('option', { 'value': 'wireguard' }, [ 'WireGuard' ]),
+		E('option', { 'value': 'direct' }, [ _('WireGuard without DTLS') ])
+	]);
+
+	var preview = E('div');
+	var fillButton = E('button', { 'type': 'button', 'class': 'btn cbi-button-action',
+		'disabled': true }, [ _('Fill in the form') ]);
+	var parsed = null, deviceId = null, merge = true;
+
+	function server(host, port, m) {
+		return host ? '%s:%s'.format(host,
+			port || _('%s (default)').format(PEER_PORT[m == 'rawtun' ? 'rawtun' : 'wireguard'])) : '-';
+	}
+
+	function render() {
+		var s = parsed, m = mode.value;
+		var rows = [
+			[ _('Server'), server(current('peer_host'), current('peer_port'), curMode),
+				server(s.peer_host, s.peer_port, m) ]
+		];
+
+		if (m != 'rawtun')
+			rows.push([ _('Local endpoint port'), current('listen_port') || RELAY_PORT,
+				s.listen_port || current('listen_port') || RELAY_PORT ]);
+		rows.push([ _('Password'), current('password') ? '••••' : '-',
+			s.password == current('password') ? _('same') : _('new') ]);
+		rows.push([ _('Device ID'), current('device_id') || '-',
+			current('device_id') ? _('kept') : _('not set; %s will be used').format(deviceId) ]);
+		rows.push([ _('Hashes'), String(curHashes.length), String(s.hashes.length) ]);
+
+		var body = [ E('table', { 'class': 'table' }, [
+			E('tr', { 'class': 'tr table-titles' }, [
+				E('th', { 'class': 'th' }, [ _('Setting') ]),
+				E('th', { 'class': 'th' }, [ _('Current') ]),
+				E('th', { 'class': 'th' }, [ _('From the link') ])
+			])
+		].concat(rows.map(function(r) {
+			return E('tr', { 'class': 'tr' }, r.map(function(cell) {
+				return E('td', { 'class': 'td' }, [ cell ]);
+			}));
+		}))) ];
+
+		if (!s.hashes.length) {
+			body.push(E('p', [ _('The link carries no hashes; the current ones are kept.') ]));
+		}
+		else if (curHashes.length) {
+			var all = parseHashes(curHashes.concat(s.hashes)).length;
+			body.push(E('div', [
+				E('label', [ E('input', { 'type': 'radio', 'name': 'qwdtt-import-hashes',
+					'checked': merge ? '' : null, 'change': function() { merge = true; } }), ' ',
+					_('Add them to the current ones (%d in all)').format(all) ]),
+				E('br'),
+				E('label', [ E('input', { 'type': 'radio', 'name': 'qwdtt-import-hashes',
+					'checked': merge ? null : '', 'change': function() { merge = false; } }), ' ',
+					_('Replace the current ones (%d)').format(s.hashes.length) ])
+			]));
+		}
+
+		(s.warnings || []).forEach(function(w) {
+			if (w == 'admin_port')
+				body.push(E('p', { 'class': 'alert-message warning' }, [
+					_('The link names port 56002: links made on the admin screen of the app put the admin API port there, not a tunnel port. The default %s is used.')
+						.format(PEER_PORT.wireguard) ]));
+		});
+
+		L.dom.content(preview, body);
+	}
+
+	function parse() {
+		var text = link.value.trim(), m = mode.value;
+
+		parsed = null;
+		fillButton.disabled = true;
+		if (!text)
+			return L.dom.content(preview, E('em', [ _('Paste a link to see what it sets.') ]));
+
+		return callParseLink(text, m == 'rawtun' ? 'rawtun' : 'wireguard', m == 'direct')
+			.then(function(res) {
+				if (text != link.value.trim() || m != mode.value)
+					return;
+				if (!res || !res.settings) {
+					var err = (res && res.error) || '';
+					return L.dom.content(preview, E('p', { 'class': 'alert-message warning' }, [
+						err.indexOf('parse-link') != -1
+							? _('The installed qwdtt-client cannot read links; upgrade it.')
+							: _('Not a link this can read: %s').format(err) ]));
+				}
+				parsed = res.settings;
+				deviceId = '%s-%s'.format(res.hostname || 'router', section_id);
+				fillButton.disabled = false;
+				render();
+			})
+			.catch(function(e) {
+				L.dom.content(preview, E('p', { 'class': 'alert-message warning' }, [ e.message ]));
+			});
+	}
+
+	function fill() {
+		var s = parsed, m = mode.value;
+		var wireguard = (m != 'rawtun');
+
+		put('mode', wireguard ? 'wireguard' : 'rawtun');
+		put('no_dtls', m == 'direct' ? '1' : '0');
+		put('peer_host', s.peer_host);
+		put('peer_port', s.peer_port || '');
+		if (wireguard && s.listen_port)
+			put('listen_port', s.listen_port);
+		put('password', s.password);
+		if (s.hashes.length)
+			put('hash', merge && curHashes.length ? parseHashes(curHashes.concat(s.hashes)) : s.hashes);
+		if (!current('device_id'))
+			put('device_id', deviceId);
+
+		section.map.checkDepends();
+		close();
+	}
+
+	var panel = E('div', { 'style': 'display:none' }, [
+		link,
+		E('p', [ _('Mode') + ': ', mode ]),
+		preview,
+		E('div', [
+			E('button', { 'type': 'button', 'class': 'btn', 'click': close }, [ _('Cancel') ]),
+			' ',
+			fillButton
+		])
+	]);
+	var openButton = E('button', { 'type': 'button', 'class': 'btn cbi-button-action',
+		'click': open }, [ _('Import from link…') ]);
+
+	function open() {
+		curHashes = parseHashes([].concat(current('hash') || []));
+		curMode = current('mode') || 'rawtun';
+		if (curMode == 'wireguard' && current('no_dtls') == '1')
+			curMode = 'direct';
+		mode.value = curMode;
+		link.value = '';
+		openButton.style.display = 'none';
+		panel.style.display = '';
+		parse();
+		link.focus();
+	}
+
+	function close() {
+		link.value = '';
+		panel.style.display = 'none';
+		openButton.style.display = '';
+	}
+
+	link.addEventListener('input', parse);
+	mode.addEventListener('change', parse);
+	fillButton.addEventListener('click', fill);
+
+	return E('div', [ openButton, panel ]);
+}
+
 return network.registerProtocol('qwdtt', {
 	getI18n: function() {
 		return _('qWDTT');
@@ -384,7 +578,13 @@ return network.registerProtocol('qwdtt', {
 				addLanRule(s.section, seeded);
 		}
 
-		/* First, because it decides what the rest of the tab means: in
+		o = s.taboption('qwdtt', form.DummyValue, '_import', _('Server link'),
+			_('Fills this tab from a qwdtt:// or wdtt:// link. Nothing is saved until Save & Apply.'));
+		o.renderWidget = function(section_id) {
+			return importPanel(this.section, section_id);
+		};
+
+		/* Ahead of the settings, because it decides what the rest of the tab means: in
 		   WireGuard mode this interface has no device, no address and no
 		   routes, so the routing flags below go away with it. */
 		o = s.taboption('qwdtt', form.ListValue, 'mode', _('Mode'),
