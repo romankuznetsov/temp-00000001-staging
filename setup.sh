@@ -422,6 +422,9 @@ fi
 msg "$(L "waiting up to ${WAIT}s for the server's WireGuard config ..." "ожидание конфигурации WireGuard от сервера, до ${WAIT} с ...")"
 i=0
 while [ ! -s "$RUN_DIR/$IFACE.wg" ]; do
+	err=$(ifstatus "$IFACE" | jsonfilter -e '@.errors[0].code' 2>/dev/null || true)
+	[ -z "$err" ] ||
+		die "$(L "$IFACE reports $err: see Network -> Interfaces or logread -e $IFACE, then run this again with -i $IFACE." "$IFACE сообщает $err: см. Сеть -> Интерфейсы или logread -e $IFACE, затем запустите скрипт снова с -i $IFACE.")"
 	[ $i -lt "$WAIT" ] ||
 		die "$(L "no WireGuard config after ${WAIT}s: check logread -e $IFACE, then run this again with -i $IFACE." "за ${WAIT} с конфигурация WireGuard не пришла: проверьте logread -e $IFACE и запустите скрипт снова с -i $IFACE.")"
 	sleep 5
