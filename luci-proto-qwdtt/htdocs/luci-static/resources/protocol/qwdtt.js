@@ -300,12 +300,7 @@ function dropSection(name) {
 });
 
 /* ---- import from a server link -------------------------------------------
-   The client reads the link (-parse-link), so this field and setup.sh apply
-   the same reading of it. A link names the server, the password and the
-   hashes, which are added to the ones already set; the mode is whatever the
-   form says, and the rest keeps its value. Nothing is saved here: the form is
-   filled, and Save & Apply does the rest. A field in the tab rather than a
-   dialog, for the reason tests/options.js gives. */
+   A field rather than a dialog, for the reason tests/options.js gives. */
 
 var callParseLink = rpc.declare({
 	object: 'luci.qwdtt',
@@ -339,19 +334,23 @@ function importField(section, section_id) {
 		'disabled': true }, [ _('Import from link …') ]);
 	var status = E('div');
 
-	/* Read with the mode the form is set to, since that decides the server
-	   port. Null when the link cannot be read, with the reason shown. */
-	function parse() {
-		var text = link.value.trim();
+	/* What the link is read with: the form's mode decides the server port. */
+	function inputs() {
 		var wireguard = current('mode') == 'wireguard';
+		return [ link.value.trim(), wireguard ? 'wireguard' : 'rawtun',
+			wireguard && current('no_dtls') == '1' ];
+	}
 
-		if (!text) {
+	/* Null when the link cannot be read, with the reason shown. */
+	function parse() {
+		var asked = inputs();
+
+		if (!asked[0]) {
 			say('');
 			return Promise.resolve(null);
 		}
-		return callParseLink(text, wireguard ? 'wireguard' : 'rawtun',
-				wireguard && current('no_dtls') == '1').then(function(res) {
-			if (text != link.value.trim())
+		return callParseLink(asked[0], asked[1], asked[2]).then(function(res) {
+			if (inputs().join() != asked.join())
 				return null;
 			if (!res || !res.settings) {
 				var err = (res && res.error) || '';
