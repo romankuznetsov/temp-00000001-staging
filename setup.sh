@@ -9,6 +9,9 @@
 # Reading the link is the client's job (-parse-link), so this and the LuCI
 # import read it the same way. It carries the connection password, which goes
 # to the client and to uci on stdin, never as an argument.
+#
+# It speaks the router's LuCI language where that is Russian, as the installation
+# docs do: the person running it is at the router, not reading the code.
 
 set -eu
 
@@ -22,13 +25,42 @@ CONFIRM=1
 BRING_UP=1
 WAIT=300
 
+# Russian when LuCI is set to it, or follows the browser and has it installed.
+case "$(uci -q get luci.main.lang || echo auto)" in
+ru*) RU=1 ;;
+auto) RU=0; [ -z "$(uci -q get luci.languages.ru)" ] || RU=1 ;;
+*) RU=0 ;;
+esac
+L() { if [ "$RU" = 1 ]; then printf '%s' "$2"; else printf '%s' "$1"; fi; }
+
 msg()  { printf '\033[1;32m[qwdtt]\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33m[qwdtt]\033[0m %s\n' "$*" >&2; }
 die()  { printf '\033[1;31m[qwdtt]\033[0m %s\n' "$*" >&2; exit 1; }
 say()  { printf '%s\n' "$*" >&2; }
 
 usage() {
-	cat <<EOF
+	if [ "$RU" = 1 ]; then
+		cat <<EOF
+Использование: setup.sh [ССЫЛКА] [-i ИНТЕРФЕЙС] [-m raw|wg|wg-direct] [-d ID] [-y] [-n] [-h]
+
+Настраивает туннель qWDTT по ссылке qwdtt:// или wdtt://: новый или уже
+существующий на роутере. Спрашивает то, что не задано параметрами ниже.
+Хеши из ссылки добавляются к уже заданным у интерфейса.
+
+  ССЫЛКА        ссылка qwdtt:// или wdtt://; если не указана, будет запрошена
+  -i ИНТЕРФЕЙС  перенастроить этот интерфейс qWDTT, не спрашивая
+  -m РЕЖИМ      для нового интерфейса: raw (по умолчанию), wg (WireGuard)
+                или wg-direct (WireGuard без DTLS)
+  -d ID         идентификатор устройства туннеля, свой у каждого туннеля
+  -y            применить без подтверждения
+  -n            записать настройки, но ничего не запускать
+  -h            показать эту справку
+
+Запуск на роутере от root:
+  sh <(wget -O - https://raw.githubusercontent.com/code2fingers/qwdtt-openwrt/main/setup.sh)
+EOF
+	else
+		cat <<EOF
 Usage: setup.sh [LINK] [-i IFACE] [-m raw|wg|wg-direct] [-d DEVICE_ID] [-y] [-n] [-h]
 
 Sets a qWDTT tunnel up from a qwdtt:// or wdtt:// link: a new one, or one
@@ -47,44 +79,53 @@ link's hashes are added to the ones the interface already has.
 Run as root on the router:
   sh <(wget -O - https://raw.githubusercontent.com/code2fingers/qwdtt-openwrt/main/setup.sh)
 EOF
+	fi
 	exit 0
 }
 
 while [ $# -gt 0 ]; do
 	case "$1" in
-	-i) [ $# -ge 2 ] || die "-i needs an interface name"; IFACE=$2; shift ;;
-	-m) [ $# -ge 2 ] || die "-m needs raw, wg or wg-direct"; MODE=$2; shift ;;
-	-d) [ $# -ge 2 ] || die "-d needs a device ID"; DEVICE_ID=$2; shift ;;
+	-i) [ $# -ge 2 ] || die "$(L '-i needs an interface name' 'для -i нужно имя интерфейса')"; IFACE=$2; shift ;;
+	-m) [ $# -ge 2 ] || die "$(L '-m needs raw, wg or wg-direct' 'для -m нужен raw, wg или wg-direct')"; MODE=$2; shift ;;
+	-d) [ $# -ge 2 ] || die "$(L '-d needs a device ID' 'для -d нужен идентификатор устройства')"; DEVICE_ID=$2; shift ;;
 	-y) CONFIRM=0 ;;
 	-n) BRING_UP=0 ;;
 	-h) usage ;;
-	-*) warn "unknown option $1"; usage ;;
-	*) [ -z "$LINK" ] || die "more than one link given"; LINK=$1 ;;
+	-*) warn "$(L "unknown option $1" "неизвестный параметр $1")"; usage ;;
+	*) [ -z "$LINK" ] || die "$(L 'more than one link given' 'указано больше одной ссылки')"; LINK=$1 ;;
 	esac
 	shift
 done
 
-cat >&2 <<'EOF'
-====================================================================
-        __      _____  _____ _____
-  __ _  \ \    / /   \|_   _|_   _|
- / _` |  \ \/\/ /| |) | | |   | |
- \__, |   \_/\_/ |___/  |_|   |_|    tunnel setup for OpenWrt
-    |_|                              from a qwdtt:// or wdtt:// link
-====================================================================
-EOF
+version=$( { apk info -v 2>/dev/null | sed -n 's/^qwdtt-client-//p'
+	opkg list-installed qwdtt-client 2>/dev/null | sed -n 's/^qwdtt-client - //p'; } | head -n 1)
 
-[ "$(id -u)" = 0 ] || die "run this as root."
+rule='===================================================================='
+{
+	printf '%s\n' "$rule"
+	printf '%s\n' '        __      _____  _____ _____'
+	printf '%-37s%s\n' '  __ _  \ \    / /   \|_   _|_   _|' \
+		"qwdtt-client ${version:-$(L '(not installed)' '(не установлен)')}"
+	printf '%s\n' ' / _` |  \ \/\/ /| |) | | |   | |'
+	printf '%-37s%s\n' ' \__, |   \_/\_/ |___/  |_|   |_|' \
+		"$(L 'tunnel setup for OpenWrt' 'настройка туннеля для OpenWrt')"
+	printf '%-37s%s\n' '    |_|' \
+		"$(L 'from a qwdtt:// or wdtt:// link' 'по ссылке qwdtt:// или wdtt://')"
+	printf '%s\n' "$rule"
+} >&2
+
+[ "$(id -u)" = 0 ] || die "$(L 'run this as root.' 'запустите от имени root.')"
 command -v qwdtt-client >/dev/null 2>&1 ||
-	die "qwdtt-client is not installed: run install.sh first."
+	die "$(L 'qwdtt-client is not installed: run install.sh first.' 'qwdtt-client не установлен: сначала запустите install.sh.')"
 case "${MODE:-raw}" in
 raw|wg|wg-direct) ;;
-*) die "-m takes raw, wg or wg-direct, not $MODE" ;;
+*) die "$(L "-m takes raw, wg or wg-direct, not $MODE" "-m принимает raw, wg или wg-direct, а не $MODE")" ;;
 esac
 
 ask() { # ask PROMPT -> the answer; stops the script when input has ended
 	printf '%s ' "$1" >&2
-	read -r answer || [ -n "$answer" ] || die "no answer: the input has ended."
+	read -r answer || [ -n "$answer" ] ||
+		die "$(L 'no answer: the input has ended.' 'нет ответа: ввод закончился.')"
 	printf '%s' "$answer"
 }
 
@@ -104,7 +145,7 @@ label() { # label MODE -> how the mode reads in LuCI
 	case "$1" in
 	raw) echo RAW ;;
 	wg) echo WireGuard ;;
-	wg-direct) echo "WireGuard without DTLS" ;;
+	wg-direct) L 'WireGuard without DTLS' 'WireGuard без DTLS' ;;
 	esac
 }
 
@@ -119,22 +160,22 @@ parse_link() { # parse_link MODE -> the link's settings as JSON, or why not
 
 unreadable() { # unreadable REASON
 	case "$1" in
-	*parse-link*) die "this qwdtt-client cannot read links: upgrade it with install.sh." ;;
+	*parse-link*) die "$(L 'this qwdtt-client cannot read links: upgrade it with install.sh.' 'этот qwdtt-client не умеет читать ссылки: обновите его через install.sh.')" ;;
 	esac
-	warn "not a link this can read: $1"
+	warn "$(L "not a link this can read: $1" "ссылку не удалось разобрать: $1")"
 }
 
 # ---- 1. the link -------------------------------------------------------------
 if [ -n "$LINK" ]; then
-	warn "tip: next time run it without the link and paste it when asked - a link on the command line stays in the shell history."
+	warn "$(L 'tip: next time run it without the link and paste it when asked - a link on the command line stays in the shell history.' 'совет: в следующий раз запустите без ссылки и вставьте ее по запросу - ссылка в командной строке остается в истории оболочки.')"
 	json=$(parse_link raw) || { unreadable "$json"; exit 1; }
 else
 	say ""
-	say "Paste the qwdtt:// or wdtt:// link of your qWDTT server, as the server's"
-	say "bot or the qWDTT app shares it. It carries the connection password."
+	say "$(L "Paste the qwdtt:// or wdtt:// link of your qWDTT server, as the server's" 'Вставьте ссылку qwdtt:// или wdtt:// вашего сервера qWDTT - ту, что выдает')"
+	say "$(L 'bot or the qWDTT app shares it. It carries the connection password.' 'бот сервера или приложение qWDTT. В ней есть пароль подключения.')"
 	while :; do
-		LINK=$(ask "Link:")
-		[ -n "$LINK" ] || die "no link given."
+		LINK=$(ask "$(L 'qWDTT-link:' 'qWDTT-ссылка:')")
+		[ -n "$LINK" ] || die "$(L 'no link given.' 'ссылка не указана.')"
 		json=$(parse_link raw) && break
 		unreadable "$json"
 	done
@@ -143,7 +184,7 @@ fi
 # ---- 2. which interface -----------------------------------------------------
 if [ -n "$IFACE" ]; then
 	[ "$(uci -q get "network.$IFACE.proto")" = qwdtt ] ||
-		die "network.$IFACE is not a qWDTT interface."
+		die "$(L "network.$IFACE is not a qWDTT interface." "network.$IFACE - не интерфейс qWDTT.")"
 	NEW=0
 else
 	n=0
@@ -154,18 +195,19 @@ else
 	list=$(tunnels)
 	if [ -n "$list" ]; then
 		say ""
-		say "qWDTT interfaces on this router:"
+		say "$(L 'qWDTT interfaces on this router:' 'Интерфейсы qWDTT на этом роутере:')"
 		i=0
 		for t in $list; do
 			i=$((i + 1))
-			printf '  %d) %-10s %-22s server %-18s device ID %-16s %s hash(es)\n' "$i" "$t" \
-				"$(label "$(mode_of "$t")")" "$(uci -q get "network.$t.peer_host" || echo -)" \
-				"$(uci -q get "network.$t.device_id" || echo -)" \
-				"$(uci -q get "network.$t.hash" | wc -w)" >&2
+			printf '  %d) %-10s %-22s %s %-18s %s %-16s %s %s\n' "$i" "$t" \
+				"$(label "$(mode_of "$t")")" \
+				"$(L server сервер)" "$(uci -q get "network.$t.peer_host" || echo -)" \
+				"$(L 'device ID' 'ID')" "$(uci -q get "network.$t.device_id" || echo -)" \
+				"$(L hashes: хешей:)" "$(uci -q get "network.$t.hash" | wc -w)" >&2
 		done
-		say "  $((i + 1))) add a new interface, $IFACE"
+		say "  $((i + 1))) $(L "add a new interface, $IFACE" "добавить новый интерфейс, $IFACE")"
 		while :; do
-			pick=$(ask "Reconfigure one of them, or add a new one? [$((i + 1))]:")
+			pick=$(ask "$(L 'Reconfigure one of them, or add a new one?' 'Перенастроить один из них или добавить новый?') [$((i + 1))]:")
 			[ -n "$pick" ] || pick=$((i + 1))
 			case "$pick" in *[!0-9]*) pick=0 ;; esac
 			if [ "$pick" -ge 1 ] && [ "$pick" -le "$i" ]; then
@@ -174,7 +216,7 @@ else
 				break
 			fi
 			[ "$pick" = $((i + 1)) ] && break
-			warn "type a number from 1 to $((i + 1))."
+			warn "$(L "type a number from 1 to $((i + 1))." "введите число от 1 до $((i + 1)).")"
 		done
 	fi
 fi
@@ -185,20 +227,20 @@ fi
 if [ "$NEW" = 0 ]; then
 	current=$(mode_of "$IFACE")
 	[ -z "$MODE" ] || [ "$MODE" = "$current" ] ||
-		die "$IFACE is in $(label "$current") mode: change the mode in LuCI, or add a new interface."
+		die "$(L "$IFACE is in $(label "$current") mode: change the mode in LuCI, or add a new interface." "$IFACE в режиме $(label "$current"): режим меняется в LuCI, или добавьте новый интерфейс.")"
 	MODE=$current
 elif [ -z "$MODE" ]; then
 	say ""
-	say "Mode - the link does not say which; the server decides what it accepts:"
-	say "  1) RAW                    the tunnel carries the LAN's traffic itself (default)"
-	say "  2) WireGuard              relays a WireGuard interface to the server, over DTLS"
-	say "  3) WireGuard without DTLS the same, to a server with a -listen-direct listener"
+	say "$(L 'Mode - the link does not say which; the server decides what it accepts:' 'Режим - в ссылке его нет; какие режимы принимает сервер, решает сервер:')"
+	say "  1) RAW                    $(L "the tunnel carries the LAN's traffic itself (default)" 'туннель сам везет трафик LAN (по умолчанию)')"
+	say "  2) WireGuard              $(L 'relays a WireGuard interface to the server, over DTLS' 'ретранслирует интерфейс WireGuard до сервера, через DTLS')"
+	say "  3) $(L 'WireGuard without DTLS the same, to a server with a -listen-direct listener' 'WireGuard без DTLS     то же, для сервера со слушателем -listen-direct')"
 	while :; do
-		case "$(ask "Mode [1]:")" in
+		case "$(ask "$(L 'Mode' 'Режим') [1]:")" in
 		''|1) MODE=raw; break ;;
 		2) MODE=wg; break ;;
 		3) MODE=wg-direct; break ;;
-		*) warn "type 1, 2 or 3." ;;
+		*) warn "$(L 'type 1, 2 or 3.' 'введите 1, 2 или 3.')" ;;
 		esac
 	done
 fi
@@ -215,23 +257,24 @@ used_by() { # used_by ID -> the other qWDTT interface with this device ID
 
 if [ -n "$DEVICE_ID" ]; then
 	other=$(used_by "$DEVICE_ID")
-	[ -z "$other" ] || die "device ID $DEVICE_ID is already used by $other."
+	[ -z "$other" ] ||
+		die "$(L "device ID $DEVICE_ID is already used by $other." "идентификатор $DEVICE_ID уже занят интерфейсом $other.")"
 else
 	current=$(uci -q get "network.$IFACE.device_id" || true)
 	say ""
-	say "Device ID - how the server tells this tunnel apart. Unique per tunnel:"
-	say "two tunnels with one ID are disconnected by the server in turn."
+	say "$(L 'Device ID - how the server tells this tunnel apart. Unique per tunnel:' 'Идентификатор устройства - по нему сервер различает туннели. Свой у каждого:')"
+	say "$(L 'two tunnels with one ID are disconnected by the server in turn.' 'два туннеля с одним идентификатором сервер отключает по очереди.')"
 	while :; do
 		if [ -n "$current" ]; then
-			DEVICE_ID=$(ask "Device ID [$current]:")
+			DEVICE_ID=$(ask "$(L 'Device ID' 'Идентификатор') [$current]:")
 			[ -n "$DEVICE_ID" ] || DEVICE_ID=$current
 		else
-			DEVICE_ID=$(ask "Device ID (e.g. home-router):")
-			[ -n "$DEVICE_ID" ] || { warn "a device ID is needed."; continue; }
+			DEVICE_ID=$(ask "$(L 'Device ID (e.g. home-router):' 'Идентификатор (например, home-router):')")
+			[ -n "$DEVICE_ID" ] || { warn "$(L 'a device ID is needed.' 'нужен идентификатор устройства.')"; continue; }
 		fi
 		other=$(used_by "$DEVICE_ID")
 		[ -z "$other" ] && break
-		warn "$other already uses $DEVICE_ID."
+		warn "$(L "$other already uses $DEVICE_ID." "$DEVICE_ID уже занят интерфейсом $other.")"
 	done
 fi
 
@@ -251,29 +294,31 @@ lport=$(get listen_port)
 pass=$(get password)
 hashes=$(get 'hashes[*]')
 [ -n "$hashes" ] || [ "$NEW" = 0 ] ||
-	die "the link carries no VK call hash, and a new tunnel needs one."
+	die "$(L 'the link carries no VK call hash, and a new tunnel needs one.' 'в ссылке нет хеша звонка VK, а новому туннелю он нужен.')"
 
 existing=" $(uci -q get "network.$IFACE.hash" || true) "
 added=0
 for h in $hashes; do
 	case "$existing" in *" $h "*) ;; *) added=$((added + 1)) ;; esac
 done
+total=$(( $(echo "$existing" | wc -w) + added ))
+defport=$([ "$MODE" = raw ] && echo 56003 || echo 56000)
 
 say ""
-say "About to apply:"
-say "  interface  $IFACE $([ "$NEW" = 1 ] && echo "(new)" || echo "(reconfigured)")"
-say "  mode       $(label "$MODE")"
-say "  server     $host, port ${port:-default ($([ "$MODE" = raw ] && echo 56003 || echo 56000))}"
-say "  device ID  $DEVICE_ID"
-say "  hashes     $added new from the link, $(( $(echo "$existing" | wc -w) + added )) in all"
+say "$(L 'About to apply:' 'Будет применено:')"
+say "  $(L 'interface ' 'интерфейс ')  $IFACE $([ "$NEW" = 1 ] && L '(new)' '(новый)' || L '(reconfigured)' '(перенастройка)')"
+say "  $(L 'mode      ' 'режим     ')  $(label "$MODE")"
+say "  $(L 'server    ' 'сервер    ')  $host, $(L port порт) ${port:-$(L "default ($defport)" "по умолчанию ($defport)")}"
+say "  $(L 'device ID ' 'ID        ')  $DEVICE_ID"
+say "  $(L 'hashes    ' 'хеши      ')  $(L "$added new from the link, $total in all" "из ссылки новых: $added, всего: $total")"
 for w in $(get 'warnings[*]'); do
 	[ "$w" != admin_port ] ||
-		warn "the link names port 56002, which the app's admin screen puts there for its admin API: the default port is used instead."
+		warn "$(L "the link names port 56002, which the app's admin screen puts there for its admin API: the default port is used instead." 'в ссылке порт 56002: так админ-экран приложения указывает порт админ-API. Используется порт по умолчанию.')"
 done
 if [ "$CONFIRM" = 1 ]; then
-	case "$(ask "Apply? [Y/n]:")" in
-	''|y|Y|yes|Yes) ;;
-	*) msg "nothing changed."; exit 0 ;;
+	case "$(ask "$(L 'Apply? [Y/n]:' 'Применить? [Y/n]:')")" in
+	''|y|Y|yes|Yes|д|Д|да|Да) ;;
+	*) msg "$(L 'nothing changed.' 'ничего не изменено.')"; exit 0 ;;
 	esac
 fi
 
@@ -346,11 +391,12 @@ wg|wg-direct)
 esac
 
 uci commit network
-msg "$IFACE written."
+msg "$(L "$IFACE written." "$IFACE записан.")"
 
 if [ "$BRING_UP" = 0 ]; then
-	msg "not started (-n). Start it with: /etc/init.d/network reload; ifup $IFACE"
-	[ "$MODE" = raw ] || msg "then run this again with -i $IFACE to set up its WireGuard interface."
+	msg "$(L "not started (-n). Start it with: /etc/init.d/network reload; ifup $IFACE" "не запущен (-n). Запуск: /etc/init.d/network reload; ifup $IFACE")"
+	[ "$MODE" = raw ] ||
+		msg "$(L "then run this again with -i $IFACE to set up its WireGuard interface." "затем запустите этот скрипт снова с -i $IFACE, чтобы настроить его интерфейс WireGuard.")"
 	exit 0
 fi
 
@@ -360,7 +406,7 @@ fi
 
 if [ "$MODE" = raw ]; then
 	ifup "$IFACE"
-	msg "started. Watch it with: logread -f -e $IFACE"
+	msg "$(L "started. Watch it with: logread -f -e $IFACE" "запущен. Следить за ним: logread -f -e $IFACE")"
 	exit 0
 fi
 
@@ -371,10 +417,11 @@ fi
 ifdown "$IFACE" 2>/dev/null || true
 rm -f "$RUN_DIR/$IFACE.wg"
 ifup "$IFACE"
-msg "waiting up to ${WAIT}s for the server's WireGuard config ..."
+msg "$(L "waiting up to ${WAIT}s for the server's WireGuard config ..." "ожидание конфигурации WireGuard от сервера, до ${WAIT} с ...")"
 i=0
 while [ ! -s "$RUN_DIR/$IFACE.wg" ]; do
-	[ $i -lt "$WAIT" ] || die "no WireGuard config after ${WAIT}s: check logread -e $IFACE, then run this again with -i $IFACE."
+	[ $i -lt "$WAIT" ] ||
+		die "$(L "no WireGuard config after ${WAIT}s: check logread -e $IFACE, then run this again with -i $IFACE." "за ${WAIT} с конфигурация WireGuard не пришла: проверьте logread -e $IFACE и запустите скрипт снова с -i $IFACE.")"
 	sleep 5
 	i=$((i + 5))
 done
@@ -385,14 +432,14 @@ addrs=$(sed -n 's/^Address *= *//p' "$conf" | tr ',' ' ')
 pub=$(sed -n 's/^PublicKey *= *//p' "$conf")
 psk=$(sed -n 's/^PresharedKey *= *//p' "$conf")
 [ -n "$key" ] && [ -n "$addrs" ] && [ -n "$pub" ] ||
-	die "$conf is not a WireGuard config this can read."
+	die "$(L "$conf is not a WireGuard config this can read." "$conf - не конфигурация WireGuard, которую удалось бы прочитать.")"
 
 c=${IFACE}_wg
 lp=$(uci -q get "$s.listen_port" || echo 9000)
 if [ -z "$(uci -q get "network.$c")" ]; then
 	other=$(uci show network | sed -n "s/^network\.\([^.]*\)\.endpoint_port='$lp'$/\1/p" | head -n 1)
 	[ -z "$other" ] ||
-		die "network.$other already points a WireGuard peer at port $lp: update its keys from $conf by hand."
+		die "$(L "network.$other already points a WireGuard peer at port $lp: update its keys from $conf by hand." "network.$other уже направляет узел WireGuard на порт $lp: обновите его ключи из $conf вручную.")"
 	carrier_new=1
 else
 	carrier_new=0
@@ -432,5 +479,9 @@ fi
 uci commit network
 /etc/init.d/network reload
 ifup "$c"
-msg "$c: WireGuard interface $([ "$carrier_new" = 1 ] && echo added || echo updated), routing the LAN through $IFACE."
-msg "watch it with: logread -f -e $IFACE"
+if [ "$carrier_new" = 1 ]; then
+	msg "$(L "$c: WireGuard interface added, routing the LAN through $IFACE." "$c: интерфейс WireGuard добавлен, трафик LAN идет через $IFACE.")"
+else
+	msg "$(L "$c: WireGuard interface updated, routing the LAN through $IFACE." "$c: интерфейс WireGuard обновлен, трафик LAN идет через $IFACE.")"
+fi
+msg "$(L "watch it with: logread -f -e $IFACE" "следить за ним: logread -f -e $IFACE")"
