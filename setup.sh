@@ -122,7 +122,9 @@ raw|wg|wg-direct) ;;
 *) die "$(L "-m takes raw, wg or wg-direct, not $MODE" "-m принимает raw, wg или wg-direct, а не $MODE")" ;;
 esac
 
-ask() { # ask PROMPT -> the answer; stops the script when input has ended
+# ask PROMPT -> the answer. Assign it: its die exits only the $(...), and set -e
+# stops the script on a failed assignment but not on a failed case word.
+ask() {
 	printf '%s ' "$1" >&2
 	read -r answer || [ -n "$answer" ] ||
 		die "$(L 'no answer: the input has ended.' 'нет ответа: ввод закончился.')"
@@ -235,7 +237,8 @@ elif [ -z "$MODE" ]; then
 	say "  2) WireGuard              $(L 'relays a WireGuard interface to the server, over DTLS' 'ретранслирует интерфейс WireGuard до сервера, через DTLS')"
 	say "  3) $(L 'WireGuard without DTLS the same, to a server with a -listen-direct listener' 'WireGuard без DTLS     то же, для сервера со слушателем -listen-direct')"
 	while :; do
-		case "$(ask "$(L 'Mode' 'Режим') [1]:")" in
+		choice=$(ask "$(L 'Mode' 'Режим') [1]:")
+		case "$choice" in
 		''|1) MODE=raw; break ;;
 		2) MODE=wg; break ;;
 		3) MODE=wg-direct; break ;;
@@ -315,7 +318,8 @@ for w in $(get 'warnings[*]'); do
 		warn "$(L "the link names port 56002, which the app's admin screen puts there for its admin API: the default port is used instead." 'в ссылке порт 56002: так админ-экран приложения указывает порт админ-API. Используется порт по умолчанию.')"
 done
 if [ "$CONFIRM" = 1 ]; then
-	case "$(ask "$(L 'Apply? [Y/n]:' 'Применить? [Y/n]:')")" in
+	choice=$(ask "$(L 'Apply? [Y/n]:' 'Применить? [Y/n]:')")
+	case "$choice" in
 	''|y|Y|yes|Yes|д|Д|да|Да) ;;
 	*) msg "$(L 'nothing changed.' 'ничего не изменено.')"; exit 0 ;;
 	esac
