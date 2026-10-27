@@ -209,7 +209,10 @@ msgstr "Сколько Кбит/с каждая сессия может прин
 msgid "none"
 msgstr "нет"
 
-msgid "Imports the profile from a qwdtt:// or wdtt:// link."
+msgid "qWDTT-link"
+msgstr "qWDTT-ссылка"
+
+msgid "Imports a profile from a qwdtt:// or wdtt:// link."
 msgstr "Импортирует профиль из ссылки qwdtt:// или wdtt://."
 
 msgid "Import from link …"

@@ -16,7 +16,7 @@
 
 'use strict';
 
-import { lsdir, open, popen, mkdir, readfile, writefile, unlink } from 'fs';
+import { lsdir, open, popen, mkdir, writefile, unlink } from 'fs';
 
 const RUNDIR = '/var/run/qwdtt';
 
@@ -137,10 +137,7 @@ const methods = {
 			if (!settings)
 				return { error: split(text, '\n')[0] };
 
-			return {
-				settings: settings,
-				hostname: trim(readfile('/proc/sys/kernel/hostname') ?? '')
-			};
+			return { settings: settings };
 		}
 	}
 };

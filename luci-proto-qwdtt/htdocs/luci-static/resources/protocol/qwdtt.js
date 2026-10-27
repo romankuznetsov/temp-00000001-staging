@@ -387,8 +387,6 @@ function importField(section, section_id) {
 			put('password', s.password);
 			if (s.hashes.length)
 				put('hash', parseHashes([].concat(current('hash') || []).concat(s.hashes)));
-			if (!current('device_id'))
-				put('device_id', '%s-%s'.format(res.hostname || 'router', section_id));
 			section.map.checkDepends();
 
 			link.value = '';
@@ -492,8 +490,8 @@ return network.registerProtocol('qwdtt', {
 				addLanRule(s.section, seeded);
 		}
 
-		o = s.taboption('qwdtt', form.DummyValue, '_import', 'qWDTT-link',
-			_('Imports the profile from a qwdtt:// or wdtt:// link.'));
+		o = s.taboption('qwdtt', form.DummyValue, '_import', _('qWDTT-link'),
+			_('Imports a profile from a qwdtt:// or wdtt:// link.'));
 		o.renderWidget = function(section_id) {
 			return importField(this.section, section_id);
 		};
