@@ -91,7 +91,7 @@ while [ $# -gt 0 ]; do
 	-y) CONFIRM=0 ;;
 	-n) BRING_UP=0 ;;
 	-h) usage ;;
-	-*) warn "$(L "unknown option $1" "неизвестный параметр $1")"; usage ;;
+	-*) die "$(L "unknown option $1; -h for help" "неизвестный параметр $1; справка: -h")" ;;
 	*) [ -z "$LINK" ] || die "$(L 'more than one link given' 'указано больше одной ссылки')"; LINK=$1 ;;
 	esac
 	shift
@@ -392,30 +392,33 @@ esac
 uci commit network
 msg "$(L "$IFACE written." "$IFACE записан.")"
 
+start=$([ "$NEW" = 1 ] && echo /etc/init.d/network reload || echo ifup "$IFACE")
 if [ "$BRING_UP" = 0 ]; then
-	msg "$(L "not started (-n). Start it with: /etc/init.d/network reload; ifup $IFACE" "не запущен (-n). Запуск: /etc/init.d/network reload; ifup $IFACE")"
+	msg "$(L "not started (-n). Start it with: $start" "не запущен (-n). Запуск: $start")"
 	[ "$MODE" = raw ] ||
 		msg "$(L "then run this again with -i $IFACE to set up its WireGuard interface." "затем запустите этот скрипт снова с -i $IFACE, чтобы настроить его интерфейс WireGuard.")"
 	exit 0
 fi
 
-# A committed section is news to netifd until it reloads: ifup on a new one
-# answers "Interface not found".
-/etc/init.d/network reload
+# Started once: ifup reloads before it restarts, and the reload alone starts a
+# new or changed interface. Taken down first, an existing one waits for the up.
+# The restart clears its old WireGuard config, so the one awaited is this server's.
+if [ "$NEW" = 1 ]; then
+	/etc/init.d/network reload
+else
+	ifdown "$IFACE"
+	rm -f "$RUN_DIR/$IFACE.wg"
+	ifup "$IFACE"
+fi
 
 if [ "$MODE" = raw ]; then
-	ifup "$IFACE"
 	msg "$(L "started. Watch it with: logread -f -e $IFACE" "запущен. Следить за ним: logread -f -e $IFACE")"
 	exit 0
 fi
 
 # ---- WireGuard: the interface that carries the traffic ----------------------
 # The relay only forwards; the server issues the WireGuard config once the
-# relay has connected, and the client writes it to $RUN_DIR/$IFACE.wg. A
-# restart clears the old one, so the file that appears is this server's.
-ifdown "$IFACE" 2>/dev/null || true
-rm -f "$RUN_DIR/$IFACE.wg"
-ifup "$IFACE"
+# relay has connected, and the client writes it to $RUN_DIR/$IFACE.wg.
 msg "$(L "waiting up to ${WAIT}s for the server's WireGuard config ..." "ожидание конфигурации WireGuard от сервера, до ${WAIT} с ...")"
 i=0
 while [ ! -s "$RUN_DIR/$IFACE.wg" ]; do
