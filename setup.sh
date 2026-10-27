@@ -247,6 +247,15 @@ elif [ -z "$MODE" ]; then
 	done
 fi
 
+# The WireGuard interface that carries a WireGuard-mode tunnel's traffic.
+c=${IFACE}_wg
+if [ "$MODE" != raw ]; then
+	[ ${#c} -le 15 ] ||
+		die "$(L "$c, the name of its WireGuard interface, is longer than the 15 characters a device name can have." "$c, имя его интерфейса WireGuard, длиннее 15 символов, допустимых для имени устройства.")"
+	[ -z "$(uci -q get "network.$c")" ] || [ "$(uci -q get "network.$c.proto")" = wireguard ] ||
+		die "$(L "network.$c is already taken by an interface that is not WireGuard." "network.$c уже занят интерфейсом, который не WireGuard.")"
+fi
+
 # ---- 4. device ID ---------------------------------------------------------------
 # Not invented here: the server ties a password to the device IDs that use it,
 # so the operator chooses one, unique per tunnel.
@@ -443,7 +452,6 @@ psk=$(sed -n 's/^PresharedKey *= *//p' "$conf")
 [ -n "$key" ] && [ -n "$addrs" ] && [ -n "$pub" ] ||
 	die "$(L "$conf is not a WireGuard config this can read." "$conf - не конфигурация WireGuard, которую удалось бы прочитать.")"
 
-c=${IFACE}_wg
 lp=$(uci -q get "$s.listen_port" || echo 9000)
 if [ -z "$(uci -q get "network.$c")" ]; then
 	other=$(uci show network | sed -n "s/^network\.\([^.]*\)\.endpoint_port='$lp'$/\1/p" | head -n 1)
@@ -482,9 +490,15 @@ if [ "$carrier_new" = 1 ]; then
 	uci set "firewall.${c}_nat.src=qwdtt"
 	uci set "firewall.${c}_nat.device=$c"
 	uci set "firewall.${c}_nat.target=MASQUERADE"
-	uci commit firewall
-	/etc/init.d/firewall reload >/dev/null 2>&1 || true
 fi
+# Off the zone's qwdtt+ pattern, it joins by name, as qwdtt-up.sh has a relay do.
+case "$c" in
+qwdtt*) ;;
+*) uci -q get firewall.qwdtt.network | tr ' ' '\n' | grep -qx "$c" ||
+	uci add_list "firewall.qwdtt.network=$c" ;;
+esac
+uci commit firewall
+/etc/init.d/firewall reload >/dev/null 2>&1 || true
 uci commit network
 /etc/init.d/network reload
 ifup "$c"
