@@ -105,7 +105,7 @@ rule='===================================================================='
 	printf '%s\n' "$rule"
 	printf '%s\n' '        __      _____  _____ _____'
 	printf '%-37s%s\n' '  __ _  \ \    / /   \|_   _|_   _|' \
-		"qwdtt-client ${version:-$(L '(not installed)' '(не установлен)')}"
+		"$(if [ -n "$version" ]; then echo "v$version"; else L 'qwdtt-client not installed' 'qwdtt-client не установлен'; fi)"
 	printf '%s\n' ' / _` |  \ \/\/ /| |) | | |   | |'
 	printf '%-37s%s\n' ' \__, |   \_/\_/ |___/  |_|   |_|' \
 		"$(L 'tunnel setup for OpenWrt' 'настройка туннеля для OpenWrt')"
@@ -171,8 +171,7 @@ if [ -n "$LINK" ]; then
 	json=$(parse_link raw) || { unreadable "$json"; exit 1; }
 else
 	say ""
-	say "$(L "Paste the qwdtt:// or wdtt:// link of your qWDTT server, as the server's" 'Вставьте ссылку qwdtt:// или wdtt:// вашего сервера qWDTT - ту, что выдает')"
-	say "$(L 'bot or the qWDTT app shares it. It carries the connection password.' 'бот сервера или приложение qWDTT. В ней есть пароль подключения.')"
+	say "$(L 'Paste the qwdtt:// or wdtt:// link of your qWDTT server.' 'Вставьте ссылку qwdtt:// или wdtt:// вашего сервера qWDTT.')"
 	while :; do
 		LINK=$(ask "$(L 'qWDTT-link:' 'qWDTT-ссылка:')")
 		[ -n "$LINK" ] || die "$(L 'no link given.' 'ссылка не указана.')"
