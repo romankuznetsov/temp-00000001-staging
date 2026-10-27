@@ -11,6 +11,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"unicode"
 )
 
 // What an imported server link sets on an interface. Read by the LuCI import
@@ -137,6 +138,10 @@ func readLink(raw string) (linkSettings, string, error) {
 		return l, "", errors.New("the link carries no password")
 	case !isPort(port) || (l.ListenPort != "" && !isPort(l.ListenPort)):
 		return l, "", errors.New("the link has a port that is not a number")
+	// setup.sh hands the password to uci batch, which takes a newline as the
+	// end of one command and the start of the next.
+	case strings.ContainsFunc(l.PeerHost+l.Password, unicode.IsControl):
+		return l, "", errors.New("the link has a control character in its server or password")
 	}
 	return l, port, nil
 }

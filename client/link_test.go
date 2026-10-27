@@ -82,6 +82,8 @@ func TestParseLinkRefuses(t *testing.T) {
 		"qwdtt://config?pass=secret&hashes=hashA",
 		"wdtt://203.0.113.7:56000:secret",
 		"wdtt://203.0.113.7:port:56001:9000:secret:hashA",
+		"qwdtt://config?peer=203.0.113.7&hashes=hashA&pass=secret%0Acommit",
+		"qwdtt://config?peer=203.0.113%0D.7&hashes=hashA&pass=secret",
 		"vless://whatever",
 	} {
 		if got, err := parseLink(link, "vpn", false); err == nil {
