@@ -17,7 +17,7 @@ RUN_DIR=/var/run/qwdtt
 
 MODE=
 IFACE=
-REPLACE_HASHES=0
+DEVICE_ID=
 BRING_UP=1
 WAIT=300
 
@@ -27,18 +27,19 @@ die()  { printf '\033[1;31m[qwdtt]\033[0m %s\n' "$*" >&2; exit 1; }
 
 usage() {
 	cat <<EOF
-Usage: setup.sh [-i IFACE] [-m raw|wg|wg-direct] [--replace-hashes] [-n] [-h]
+Usage: setup.sh [-i IFACE] [-m raw|wg|wg-direct] [-d DEVICE_ID] [-n] [-h]
 
-Asks for a qwdtt:// or wdtt:// link and sets a tunnel up from it.
+Asks for a qwdtt:// or wdtt:// link and sets a tunnel up from it. The
+link's hashes are added to the ones the interface already has.
 
-  -i IFACE          reconfigure this qWDTT interface instead of adding a new
-                    one; settings the link does not carry are kept
-  -m MODE           raw (default), wg (WireGuard) or wg-direct (WireGuard
-                    without DTLS); a link does not say which, the server does
-  --replace-hashes  with -i: replace the interface's hashes rather than add
-                    the link's to them
-  -n                write the settings, but do not bring anything up
-  -h                show this help
+  -i IFACE      reconfigure this qWDTT interface instead of adding a new
+                one; settings the link does not carry are kept
+  -m MODE       raw (default), wg (WireGuard) or wg-direct (WireGuard
+                without DTLS); a link does not say which, the server does
+  -d DEVICE_ID  the tunnel's device ID, unique per tunnel; asked for when a
+                new tunnel is added without it
+  -n            write the settings, but do not bring anything up
+  -h            show this help
 
 Run as root on the router:
   sh <(wget -O - https://raw.githubusercontent.com/code2fingers/qwdtt-openwrt/main/setup.sh)
@@ -50,7 +51,7 @@ while [ $# -gt 0 ]; do
 	case "$1" in
 	-i) [ $# -ge 2 ] || die "-i needs an interface name"; IFACE=$2; shift ;;
 	-m) [ $# -ge 2 ] || die "-m needs raw, wg or wg-direct"; MODE=$2; shift ;;
-	--replace-hashes) REPLACE_HASHES=1 ;;
+	-d) [ $# -ge 2 ] || die "-d needs a device ID"; DEVICE_ID=$2; shift ;;
 	-n) BRING_UP=0 ;;
 	-h) usage ;;
 	*) warn "unknown option $1"; usage ;;
@@ -96,19 +97,23 @@ else
 	NEW=1
 fi
 
-# stty is put back however the script ends, or a failure leaves the terminal
-# not echoing.
-if [ -t 0 ]; then
-	trap 'stty echo 2>/dev/null' EXIT INT TERM
-	printf 'qwdtt:// or wdtt:// link (not shown): ' >&2
-	stty -echo
-	read -r LINK || true
-	stty echo
-	printf '\n' >&2
-else
-	read -r LINK || true
-fi
+[ -t 0 ] && printf 'qwdtt:// or wdtt:// link: ' >&2
+read -r LINK || true
 [ -n "${LINK:-}" ] || die "no link given."
+
+# Not invented here: the server ties a password to the device IDs that use it,
+# so the operator chooses one, unique per tunnel.
+if [ "$NEW" = 1 ] && [ -z "$DEVICE_ID" ]; then
+	[ -t 0 ] && printf 'Device ID for %s: ' "$IFACE" >&2
+	read -r DEVICE_ID || true
+	[ -n "$DEVICE_ID" ] || die "a new tunnel needs a device ID: give one with -d."
+fi
+if [ -n "$DEVICE_ID" ]; then
+	for t in $(uci show network | sed -n "s/^network\.\([^.]*\)\.proto='qwdtt'$/\1/p"); do
+		[ "$t" = "$IFACE" ] || [ "$(uci -q get "network.$t.device_id")" != "$DEVICE_ID" ] ||
+			die "device ID $DEVICE_ID is already used by $t: the server would disconnect the two in turn."
+	done
+fi
 
 case "$MODE" in
 raw) set -- -mode rawtun ;;
@@ -181,21 +186,13 @@ if [ -n "$port" ]; then uci set "$s.peer_port=$port"; else uci -q delete "$s.pee
 uci_secret "$s.password" "$pass"
 pass=
 
-if [ -n "$hashes" ]; then
-	if [ "$NEW" = 1 ] || [ "$REPLACE_HASHES" = 1 ]; then
-		uci -q delete "$s.hash" || true
-		existing=
-	else
-		existing=" $(uci -q get "$s.hash" || true) "
-	fi
-	for h in $hashes; do
-		case "$existing" in *" $h "*) continue ;; esac
-		uci add_list "$s.hash=$h"
-	done
-fi
+existing=" $(uci -q get "$s.hash" || true) "
+for h in $hashes; do
+	case "$existing" in *" $h "*) continue ;; esac
+	uci add_list "$s.hash=$h"
+done
 
-[ -n "$(uci -q get "$s.device_id")" ] ||
-	uci set "$s.device_id=$(cat /proc/sys/kernel/hostname)-$IFACE"
+[ -z "$DEVICE_ID" ] || uci set "$s.device_id=$DEVICE_ID"
 
 case "$MODE" in
 raw)
