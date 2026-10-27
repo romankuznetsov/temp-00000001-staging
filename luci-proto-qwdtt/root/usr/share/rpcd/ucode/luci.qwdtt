@@ -22,7 +22,8 @@ const RUNDIR = '/var/run/qwdtt';
 
 // The link carries the connection password, so it reaches the client through a
 // file in a directory only root can enter, not on a command line anyone can list.
-const LINKDIR = '/tmp/qwdtt-link';
+// Under /var/run, where only root can create it: in /tmp anyone could first.
+const LINKDIR = '/var/run/qwdtt-link';
 
 function numbers(path, want) {
 	const fd = open(path, 'r');
