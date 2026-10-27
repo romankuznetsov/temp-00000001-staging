@@ -64,6 +64,14 @@ while [ $# -gt 0 ]; do
 	shift
 done
 
+cat >&2 <<'EOF'
+        __      _____  _____ _____
+  __ _  \ \    / /   \|_   _|_   _|
+ / _` |  \ \/\/ /| |) | | |   | |
+ \__, |   \_/\_/ |___/  |_|   |_|    tunnel setup for OpenWrt
+    |_|                              from a qwdtt:// or wdtt:// link
+EOF
+
 [ "$(id -u)" = 0 ] || die "run this as root."
 command -v qwdtt-client >/dev/null 2>&1 ||
 	die "qwdtt-client is not installed: run install.sh first."
