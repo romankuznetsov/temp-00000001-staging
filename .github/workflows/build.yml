@@ -330,7 +330,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
   client-packages:
-    name: client package ${{ matrix.sdk }}
+    name: client packages ${{ matrix.sdk }}
     needs: [check, arches]
     # A release from a merge is a push to main, so only the caller's full input says it is publishing.
     # Dispatch too, to prove packaging on every architecture without spending a version.
@@ -345,7 +345,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(needs.arches.outputs.matrix) }}
+        # One x86_64 SDK per package format packages every architecture: see package-clients.sh.
+        sdk: ${{ fromJSON(needs.arches.outputs.noarch) }}
 
     steps:
       - name: Check out
@@ -357,67 +358,41 @@ jobs:
           go-version: ${{ env.GO_VERSION }}
           cache-dependency-path: client/go.sum
 
-      - name: Cross-compile and stage the client
+      - name: Cross-compile the client for every architecture
         working-directory: client
         env:
           CGO_ENABLED: "0"
           GOOS: linux
-          GOARCH: ${{ matrix.goarch }}
-          GOARM: ${{ matrix.goarm }}
-          GOMIPS: ${{ matrix.gomips }}
-          # 64-bit MIPS reads this one; GOMIPS is ignored there.
-          GOMIPS64: ${{ matrix.gomips64 }}
-          GO386: ${{ matrix.go386 }}
-        run: go build -tags=openwrt -trimpath -ldflags="-s -w" -o ../qwdtt-client/files/qwdtt-client .
-
-      - name: Build with the OpenWrt SDK
-        id: sdk
-        # The SDK downloads itself and its feeds, so one network failure would sink the release.
-        continue-on-error: true
-        uses: openwrt/gh-action-sdk@v11
-        env:
-          CONTAINER: ghcr.io/openwrt/sdk
-          ARCH: ${{ matrix.sdk }}
-          FEEDNAME: qwdtt
-          PACKAGES: qwdtt-client
-
-      - name: Clear the first attempt's output
-        # The SDK moves bin/ and logs/ here even after a failed build, and the second attempt's move fails on them.
-        if: steps.sdk.outcome == 'failure'
-        run: rm -rf bin logs
-
-      - name: Build with the OpenWrt SDK, second attempt
-        if: steps.sdk.outcome == 'failure'
-        uses: openwrt/gh-action-sdk@v11
-        env:
-          CONTAINER: ghcr.io/openwrt/sdk
-          ARCH: ${{ matrix.sdk }}
-          FEEDNAME: qwdtt
-          PACKAGES: qwdtt-client
-
-      - name: Show what was produced
+          MATRIX: ${{ needs.arches.outputs.matrix }}
+          SDK: ${{ matrix.sdk }}
         run: |
-          find bin -type f \
-            \( -name 'qwdtt-client*.ipk' -o -name 'qwdtt-client*.apk' \) -print | sort
-          n=$(find bin/packages -type f \
-                \( -name 'qwdtt-client*.ipk' -o -name 'qwdtt-client*.apk' \) | wc -l)
-          test "$n" -gt 0 || { echo "qwdtt-client was not produced"; exit 1; }
+          set -o pipefail
+          mkdir -p ../client-bins
+          echo "$MATRIX" | jq -r --arg release "${SDK#x86_64-}" '.[] | select(.release == $release) |
+            "\(.arch) GOARCH=\(.goarch) GOARM=\(.goarm // "") GOMIPS=\(.gomips // "") GOMIPS64=\(.gomips64 // "") GO386=\(.go386 // "")"' |
+          while read -r arch goenv; do
+            echo "$arch: $goenv"
+            env $goenv go build -tags=openwrt -trimpath -ldflags="-s -w" -o "../client-bins/$arch" .
+          done
 
-      - name: Upload package
+      - name: Package with the OpenWrt SDK
+        run: |
+          mkdir client-out
+          # The SDK runs as uid 1000 and writes only these two.
+          sudo chown 1000:1000 client-out qwdtt-client/files
+          # The image pull and the feed clone are network steps; one failure would sink the release.
+          for attempt in 1 2; do
+            docker run --rm -v "$PWD:/feed" "ghcr.io/openwrt/sdk:${{ matrix.sdk }}" \
+              sh /feed/.github/scripts/package-clients.sh /feed/client-bins /feed/client-out && break
+            [ "$attempt" = 1 ]
+            sudo find client-out -mindepth 1 -delete
+          done
+
+      - name: Upload packages
         uses: actions/upload-artifact@v7
         with:
           name: client-package-${{ matrix.sdk }}
-          path: |
-            bin/packages/*/qwdtt/qwdtt-client*.ipk
-            bin/packages/*/qwdtt/qwdtt-client*.apk
+          path: client-out/
           if-no-files-found: error
-          overwrite: true
-
-      - name: Upload build log on failure
-        if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: logs-client-${{ matrix.sdk }}
-          path: logs/
-          if-no-files-found: ignore
+          # A re-run uploads the same names again; without this it fails with a 409.
           overwrite: true
